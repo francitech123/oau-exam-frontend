@@ -1,6 +1,6 @@
 // Xacador shared client. Set API to your Render URL before deploying.
 const XAC = {
-  API: window.XAC_API || 'https://oau-exam-api.onrender.com',
+  API: window.XAC_API || 'oau-exam-api.onrender.com',
   token: () => localStorage.getItem('xac_token'),
   setSession(t, u) { localStorage.setItem('xac_token', t); localStorage.setItem('xac_user', JSON.stringify(u)); },
   user: () => { try { return JSON.parse(localStorage.getItem('xac_user')); } catch (e) { return null; } },
