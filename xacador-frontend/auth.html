@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | Sign in</title>
+<meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="assets/xacador.css">
+<style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style>
+</head><body><main class="wrap">
+<div class="logo"><span id="lg"></span>XACADOR</div>
+<div class="card">
+  <div class="tabs" role="tablist"><button id="t-login" role="tab" aria-selected="true">Sign in</button><button id="t-reg" role="tab" aria-selected="false">Create account</button></div>
+  <div id="g" style="min-height:44px"></div><div class="sep" id="sep">or use your email</div>
+  <form id="f" novalidate>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email" autocapitalize="none" required>
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+    <div class="hint hide" id="pwh">At least 8 characters.</div>
+    <button class="btn" id="go" type="submit">Sign in</button>
+    <p class="hint" id="fg" style="text-align:center"><a href="forgot.html">Forgot password?</a></p>
+    <div class="msg" id="m" role="status"></div>
+  </form>
+</div>
+<p class="hint" style="text-align:center;margin-top:16px">Free for students of Nigerian universities, polytechnics and colleges of education.</p>
+<p class="hint" style="text-align:center"><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
+</main>
+<script src="assets/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+$('lg').innerHTML = XAC.LOGO_SVG;
+if (XAC.token()) location.replace('app.html');
+XAC.refCode();
+let reg = false;
+function tab(r) {
+  reg = r; $('t-login').setAttribute('aria-selected', !r); $('t-reg').setAttribute('aria-selected', r);
+  $('go').textContent = r ? 'Create free account' : 'Sign in'; $('pwh').classList.toggle('hide', !r); $('fg').classList.toggle('hide', r);
+  $('pw').autocomplete = r ? 'new-password' : 'current-password'; $('m').textContent = '';
+}
+$('t-login').onclick = () => tab(false); $('t-reg').onclick = () => tab(true);
+if (new URLSearchParams(location.search).get('ref')) tab(true);
+const say = (t, k) => { $('m').textContent = t || ''; $('m').className = 'msg ' + (k || ''); };
+$('f').onsubmit = async e => {
+  e.preventDefault(); const em = $('em').value.trim(), pw = $('pw').value;
+  if (!em || !pw) return say('Enter your email and password', 'err');
+  if (reg && pw.length < 8) return say('Password must be at least 8 characters', 'err');
+  $('go').disabled = true; say('');
+  try { XAC.after(await XAC.api(reg ? '/auth/register' : '/auth/login', { method: 'POST', body: reg ? { email: em, password: pw, ref: XAC.refCode() || undefined } : { email: em, password: pw } })); }
+  catch (err) { say(err.message, 'err'); $('go').disabled = false; }
+};
+XAC.google($('g'), m => say(m, 'err'));
+if (!XAC.GOOGLE_CLIENT_ID) $('sep').classList.add('hide');
+</script></body></html>

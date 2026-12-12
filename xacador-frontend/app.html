@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | Find a course</title><meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="assets/xacador.css">
+<style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style>
+</head><body><div class="page">
+<div id="bar"></div>
+<h1 id="hi" style="font-size:1.4rem"></h1>
+<div class="stats"><div class="stat"><b id="st-streak">0</b><span>Day streak</span></div><div class="stat"><b id="st-avg">0%</b><span>Avg score</span></div><div class="stat"><b id="st-ans">0</b><span>Answered</span></div></div>
+<div class="chips" id="lv" role="group" aria-label="Level"></div>
+<input id="q" type="search" placeholder="Search by course code or title, e.g. MTH 101 or Physics" autocomplete="off" aria-label="Search courses">
+<div id="res" class="list" style="margin-top:12px"></div>
+<p class="hint" id="more"></p>
+<dialog id="dlg"><h3 id="dt" style="font-size:1rem"></h3><p class="hint">This code is used by more than one course. Choose yours:</p><div id="opts"></div><button class="btn alt" id="dx" type="button" style="background:none;color:var(--blue);border:1.5px solid var(--blue)">Cancel</button></dialog>
+</div>
+<script src="assets/app.js"></script>
+<script>
+if (!XAC.guard()) throw 0;
+const $ = id => document.getElementById(id), esc = XAC.esc;
+XAC.topbar($('bar'));
+let level = 100, timer, groups = [];
+const LV = [100, 200, 300, 400, 500, 600];
+$('lv').innerHTML = LV.map(l => `<button data-l="${l}" aria-pressed="${l === 100}">${l} Level</button>`).join('');
+$('lv').querySelectorAll('button').forEach(b => b.onclick = () => { level = +b.dataset.l; $('lv').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); load(); });
+$('q').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
+$('dx').onclick = () => $('dlg').close();
+
+const semTxt = s => s === 1 ? '1st sem' : s === 2 ? '2nd sem' : 'Long vacation';
+const meta = o => `${o.units ? esc(o.units) + ' units · ' : ''}${semTxt(o.semester)} · ${o.topicCount} topics · ${o.questionCount} questions`;
+async function load() {
+  const box = $('res'); box.innerHTML = '<div class="empty">Searching...</div>'; $('more').innerHTML = '';
+  try {
+    const r = await XAC.api(`/catalog/search?level=${level}&q=${encodeURIComponent($('q').value.trim())}`);
+    groups = r.groups;
+    box.innerHTML = groups.length ? groups.map((g, i) => g.options.length === 1
+      ? `<a class="item" href="course.html?key=${encodeURIComponent(g.options[0].courseKey)}"><b>${esc(g.code)} · ${esc(g.options[0].title)}</b><small>${meta(g.options[0])}</small></a>`
+      : `<button class="item opt-pick" data-i="${i}" style="font:inherit;cursor:pointer"><b>${esc(g.code)}</b><small>${g.options.length} courses use this code. Tap to choose.</small></button>`).join('')
+      : '<div class="empty">No course found at this level.</div>';
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => pick(groups[+b.dataset.i]));
+    $('more').innerHTML = (groups.length >= 60 ? 'Showing the first 60. Type more to narrow the list. ' : '') + 'Course not here? <a href="support.html">Ask for it under Support</a>.';
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function pick(g) {
+  $('dt').textContent = g.code;
+  $('opts').innerHTML = g.options.map(o => `<a class="item" style="margin-bottom:8px" href="course.html?key=${encodeURIComponent(o.courseKey)}"><b>${esc(o.title)}</b><small>${meta(o)}</small></a>`).join('');
+  $('dlg').showModal();
+}
+(async () => {
+  try {
+    const { user } = await XAC.api('/auth/me'); XAC.setSession(XAC.token(), user);
+    if (user.needsOnboarding) return location.replace('onboarding.html');
+    $('hi').textContent = 'Hi, ' + user.fullName.split(' ')[0];
+    if (LV.includes(+user.level)) { level = +user.level; $('lv').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.l === level)); }
+    XAC.api('/history/overview').then(o => { $('st-streak').textContent = o.currentStreak; $('st-avg').textContent = Math.round(o.averageScore) + '%'; $('st-ans').textContent = o.totalAnswered; }).catch(() => {});
+    load();
+  } catch (e) { $('res').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+})();
+</script></body></html>

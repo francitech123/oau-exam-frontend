@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Xacador | Weak spots</title>
+<meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="stylesheet" href="assets/xacador.css"><style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style></head><body><div class="page">
+<div id="bar"></div><h1 style="font-size:1.3rem">Weak spots</h1>
+<p class="hint">Topics where your accuracy is lowest. Test and exam mode automatically bring more questions from these.</p>
+<div class="row"><select id="crs" aria-label="Course"></select></div>
+<div id="plan" class="hide card" style="margin-bottom:14px"><b>Nox study plan</b><div id="pt" class="nox" style="margin-top:8px"></div></div>
+<div id="list"></div><div class="msg" id="m"></div></div>
+<script src="assets/app.js"></script><script src="assets/render.js"></script>
+<script>
+if(!XAC.guard())throw 0;const $=i=>document.getElementById(i),esc=XAC.esc;XAC.topbar($('bar'));
+const say=(t,k)=>{$('m').textContent=t||'';$('m').className='msg '+(k||'')};
+async function init(){
+  try{const{attempts}=await XAC.api('/history/attempts?limit=200');const seen={};attempts.forEach(a=>seen[a.courseKey]=a.courseTitle);
+  const keys=Object.keys(seen);if(!keys.length){$('list').innerHTML='<div class="empty">Take a few tests first. Nox needs about 5 answered questions per topic to spot weak areas.</div>';$('crs').classList.add('hide');return}
+  $('crs').innerHTML=keys.map(k=>`<option value="${esc(k)}">${esc(seen[k])}</option>`).join('');$('crs').onchange=load;
+  const want=new URLSearchParams(location.search).get('key');if(want&&seen[want])$('crs').value=want;load()}catch(e){say(e.message,'err')}}
+async function load(){
+  $('plan').classList.add('hide');$('list').innerHTML='<div class="empty">Loading...</div>';
+  try{const{topics}=await XAC.api('/history/weak-topics?courseKey='+encodeURIComponent($('crs').value));
+    if(!topics.length){$('list').innerHTML='<div class="empty">No topic data for this course yet.</div>';return}
+    const enough=topics.some(t=>t.answered>=5);
+    $('list').innerHTML=(enough?'<button class="btn sm" id="pl" style="margin-bottom:12px">Ask Nox for a study plan</button>':'')+topics.map(t=>{const p=Math.round(t.accuracy*100);return`<div class="wk ${t.weak?'weak':''}"><div class="top"><b>${esc(t.title)}</b><span>${p}%</span></div><div class="bar"><i class="${t.weak?'low':''}" style="width:${p}%"></i></div><small>${t.correct} of ${t.answered} correct${t.answered<5?' · needs more answers':''}</small><div style="margin-top:8px"><button class="btn sm" data-t="${esc(t.topicId)}">Study this topic</button></div></div>`}).join('');
+    $('list').querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{b.disabled=true;say('Preparing...');try{const r=await XAC.api('/practice/start',{method:'POST',body:{mode:'study',courseKey:$('crs').value,topicId:b.dataset.t}});sessionStorage.setItem('xac_session',JSON.stringify(r));location.href='practice.html'}catch(e){say(e.message,'err');b.disabled=false}});
+    const pl=$('pl');if(pl)pl.onclick=async()=>{pl.disabled=true;$('plan').classList.remove('hide');$('pt').textContent='Nox is thinking...';try{const r=await XAC.api('/nox/study-plan',{method:'POST',body:{courseKey:$('crs').value}});XR.rich($('pt'),r.text)}catch(e){$('pt').textContent=e.message;pl.disabled=false}};
+  }catch(e){$('list').innerHTML=`<div class="empty">${esc(e.message)}</div>`}}
+init();
+</script></body></html>

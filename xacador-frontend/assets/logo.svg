@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" role="img" aria-label="Xacador">
+<g transform="translate(250 20) scale(1)"><g transform="translate(-460 -275)">
+<path fill="#0A1048" d="M472 279H631L764 437H638Q622 437 610 443Z"/>
+<path fill="#0044FF" d="M822 279H977L816 474Q805 485 790 486H715L597 645H464L610 473Q622 461 637 461H812L746 378Z"/>
+<path fill="#0A1048" d="M727 510H790Q822 510 843 477L986 645H821L717 522Z"/></g></g>
+<text x="500" y="560" text-anchor="middle" font-family="Montserrat,Poppins,Arial,sans-serif" font-weight="700" font-size="92" letter-spacing="14" fill="#0A1048">XACADOR</text>
+</svg>

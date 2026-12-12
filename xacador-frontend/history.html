@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | History</title><meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="assets/xacador.css">
+<style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style>
+</head><body><div class="page">
+<div id="bar"></div><h1 style="font-size:1.35rem">History</h1>
+<div class="row"><div class="seg" id="f"><button data-m="" aria-pressed="true">All</button><button data-m="study" aria-pressed="false">Study</button><button data-m="test" aria-pressed="false">Test</button><button data-m="exam" aria-pressed="false">Exam</button></div></div>
+<div id="list" class="list"></div>
+</div>
+<script src="assets/app.js"></script><script src="assets/store.js"></script><script src="assets/render.js"></script>
+<script>
+if (!XAC.guard()) throw 0;
+const $ = id => document.getElementById(id), esc = XAC.esc;
+XAC.topbar($('bar'));
+let mode = '';
+async function load() {
+  $('list').innerHTML = '<div class="empty">Loading...</div>';
+  try {
+    const [{ attempts }, local] = await Promise.all([XAC.api('/history/attempts?limit=100' + (mode ? '&mode=' + mode : '')), XS.all()]);
+    const have = Object.fromEntries(local.map(r => [r.attemptId, r]));
+    $('list').innerHTML = attempts.length ? attempts.map(a => {
+      const l = have[a._id], d = new Date(a.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      const tail = l ? `<a href="result.html?id=${esc(a._id)}">Review (${XS.daysLeft(l)}d left)</a>` : '<small>Review not on this device</small>';
+      const wrong = a.total - a.correct;
+      const redo = !l && wrong > 0 ? `<div class="acts"><button class="ghost" data-view="${esc(a._id)}">See ${wrong} mistake${wrong > 1 ? 's' : ''}</button><input class="mini" inputmode="numeric" placeholder="min" aria-label="Minutes" id="mn-${esc(a._id)}"><button class="ghost" data-retry="${esc(a._id)}">Retry mistakes</button></div><div class="mv" id="mv-${esc(a._id)}"></div>` : '';
+      return `<div class="item"><b>${esc(a.courseTitle)}</b><small>${esc(a.mode)} · ${d} · ${a.correct}/${a.total} (${Math.round(a.percentage)}%)</small><div style="margin-top:6px">${tail}</div>${redo}</div>`;
+    }).join('') : '<div class="empty">No attempts yet. Take a test and it will appear here.</div>';
+    $('list').querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await XAC.api('/practice/retry-mistakes', { method: 'POST', body: { attemptId: b.dataset.retry, minutes: document.getElementById('mn-' + b.dataset.retry).value } }); sessionStorage.setItem('xac_session', JSON.stringify(r)); location.href = 'practice.html'; }
+      catch (e) { alert(e.message); b.disabled = false; }
+    });
+    $('list').querySelectorAll('[data-view]').forEach(b => b.onclick = async () => {
+      const box = document.getElementById('mv-' + b.dataset.view); b.disabled = true; box.textContent = 'Loading...';
+      try {
+        const { questions } = await XAC.api('/history/attempts/' + b.dataset.view + '/mistakes'); box.innerHTML = '';
+        questions.forEach((q, n) => { const d = document.createElement('div'); d.className = 'rev bad'; d.innerHTML = '<div class="q"></div><b class="a"></b><div class="ex"></div>'; box.appendChild(d);
+          XR.rich(d.querySelector('.q'), q.text); const c = q.options[q.correctIndex]; XR.rich(d.querySelector('.a'), 'Answer: ' + String.fromCharCode(65 + q.correctIndex) + '. ' + (c ? c.text : ''));
+          if (q.explanation) { d.querySelector('.ex').className = 'expl'; XR.rich(d.querySelector('.ex'), q.explanation); } });
+        if (!questions.length) box.textContent = 'Those questions are no longer available.';
+      } catch (e) { box.textContent = e.message; b.disabled = false; }
+    });
+  } catch (e) { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+$('f').querySelectorAll('button').forEach(b => b.onclick = () => { mode = b.dataset.m; $('f').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); load(); });
+load();
+</script></body></html>

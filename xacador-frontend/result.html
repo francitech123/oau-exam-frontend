@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | Result</title><meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="assets/xacador.css">
+<style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style>
+</head><body><div class="page">
+<div id="bar"></div><div id="err" class="msg err"></div>
+<div id="main" class="hide">
+  <div class="card score"><span class="tag" id="mode"></span><h2 id="crs" style="margin:10px 0 4px;font-size:1rem"></h2><b id="pct"></b><div id="sub" class="hint"></div></div>
+  <h3 style="margin-top:22px">By topic</h3><div id="topics"></div>
+  <div class="card" id="retry" style="margin:18px 0"><label for="rmin">Retry your mistakes (minutes)</label><input id="rmin" inputmode="numeric" placeholder="e.g. 10" autocomplete="off"><button class="btn" id="rbtn">Retry mistakes</button><div class="msg" id="rmsg"></div></div>
+  <div class="row"><div class="seg"><button id="fAll" aria-pressed="false">All</button><button id="fBad" aria-pressed="true">Wrong</button></div><span class="hint" id="exp"></span></div>
+  <div id="rev"></div>
+</div></div>
+<script src="assets/app.js"></script><script src="assets/render.js"></script><script src="assets/store.js"></script><script src="assets/nox.js"></script>
+<script>
+if (!XAC.guard()) throw 0;
+const $ = id => document.getElementById(id), esc = XAC.esc;
+XAC.topbar($('bar'));
+let R, only = true;
+
+async function load() {
+  const fresh = sessionStorage.getItem('xac_result');
+  if (fresh) { R = JSON.parse(fresh); await XS.save(R); sessionStorage.removeItem('xac_result'); history.replaceState(null, '', 'result.html?id=' + R.attemptId); return; }
+  const id = new URLSearchParams(location.search).get('id');
+  R = id && await XS.get(id);
+}
+function nox(q, box, btn) {
+  btn.disabled = true; box.className = 'nox'; box.textContent = 'Nox is thinking...';
+  XAC.api('/nox/explain', { method: 'POST', body: { questionId: q.id, choice: q.yourChoice } })
+    .then(r => XR.rich(box, r.text)).catch(e => { box.textContent = e.message; btn.disabled = false; });
+}
+function paint() {
+  $('mode').textContent = R.mode; $('crs').textContent = R.courseTitle; $('pct').textContent = Math.round(R.percentage) + '%';
+  $('sub').textContent = `${R.correct} of ${R.total} correct · ${Math.floor(R.timeSpentSec / 60)}m ${R.timeSpentSec % 60}s${R.timedOut ? ' · time ran out' : ''}`;
+  $('exp').textContent = `Full review stays on this device for ${XS.daysLeft(R)} more days`;
+  $('topics').innerHTML = (R.topicBreakdown || []).map(t => `<div><small>${esc(t.topicId)} · ${t.correct}/${t.total}</small><div class="bar"><i style="width:${t.total ? t.correct / t.total * 100 : 0}%"></i></div></div>`).join('');
+  $('retry').classList.toggle('hide', R.correct === R.total);
+  const list = R.review.map((q, n) => ({ q, n })).filter(x => !only || !x.q.isCorrect);
+  $('rev').innerHTML = list.length ? '' : `<div class="empty">${only ? 'No wrong answers. Well done!' : 'Nothing to show.'}</div>`;
+  list.forEach(({ q, n }) => {
+    const d = document.createElement('div'); d.className = 'rev ' + (q.isCorrect ? 'good' : 'bad');
+    d.innerHTML = `<small>Question ${n + 1}</small><div class="q"></div><div class="os"></div><div class="ex"></div><div class="acts"><button class="ghost rp">Report</button></div><div class="nb"></div>`;
+    $('rev').appendChild(d);
+    XR.rich(d.querySelector('.q'), q.text);
+    q.options.forEach((o, k) => { const b = document.createElement('div'); b.className = 'opt ' + (k === q.correctIndex ? 'right' : k === q.yourChoice ? 'wrong' : ''); b.innerHTML = `<b>${String.fromCharCode(65 + k)}</b><span></span>`; d.querySelector('.os').appendChild(b); XR.rich(b.querySelector('span'), o.text); });
+    if (q.yourChoice === null) d.querySelector('.os').insertAdjacentHTML('beforebegin', '<small>You did not answer this one.</small>');
+    if (q.explanation) { d.querySelector('.ex').className = 'expl'; XR.rich(d.querySelector('.ex'), q.explanation); }
+    XAC.nox(d.querySelector('.nb'), q, q.yourChoice);
+    d.querySelector('.rp').onclick = async e => { if (await XAC.report('question', q.id)) { e.target.textContent = 'Reported'; e.target.disabled = true; } };
+  });
+}
+$('fAll').onclick = () => { only = false; $('fAll').setAttribute('aria-pressed', true); $('fBad').setAttribute('aria-pressed', false); paint(); };
+$('fBad').onclick = () => { only = true; $('fBad').setAttribute('aria-pressed', true); $('fAll').setAttribute('aria-pressed', false); paint(); };
+$('rbtn').onclick = async () => {
+  $('rbtn').disabled = true; $('rmsg').textContent = '';
+  try { const r = await XAC.api('/practice/retry-mistakes', { method: 'POST', body: { attemptId: R.attemptId, minutes: $('rmin').value } }); sessionStorage.setItem('xac_session', JSON.stringify(r)); location.href = 'practice.html'; }
+  catch (e) { $('rmsg').className = 'msg err'; $('rmsg').textContent = e.message; $('rbtn').disabled = false; }
+};
+load().then(() => { if (!R) { $('err').textContent = 'This review has expired from this device (30 days) or was taken on another device. Your scores are still in History.'; return; } $('main').classList.remove('hide'); paint(); });
+</script></body></html>

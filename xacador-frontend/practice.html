@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | Practice</title><meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="assets/xacador.css">
+</head><body><div class="page">
+<div class="pbar"><span id="ttl" style="font-size:.85rem"></span><span class="timer" id="tm"></span></div>
+<div id="err" class="msg err"></div>
+<div id="qbox" class="hide">
+  <div class="row" style="justify-content:space-between;margin:0"><div class="hint" id="cnt"></div><button class="ghost" id="rep" type="button">Report</button></div>
+  <div class="q" id="q"></div><div id="imgs"></div><div id="opts"></div><div id="fb"></div>
+  <div class="nav"><button class="btn alt" id="prev">Back</button><button class="btn" id="next">Next</button></div>
+  <div class="pal" id="pal"></div>
+  <button class="btn" id="fin" style="background:var(--navy);color:var(--bg)">Finish</button>
+</div>
+<dialog id="dlg"><h3>Submit now?</h3><p id="dmsg"></p><div class="nav"><button class="btn alt" id="dno">Keep going</button><button class="btn" id="dyes">Submit</button></div></dialog>
+</div>
+<script src="assets/app.js"></script><script src="assets/render.js"></script><script src="assets/nox.js"></script>
+<script>
+if (!XAC.guard()) throw 0;
+const $ = id => document.getElementById(id), esc = XAC.esc;
+const S = JSON.parse(sessionStorage.getItem('xac_session') || 'null');
+if (!S) location.replace('app.html');
+const study = S.mode === 'study', Q = S.questions, KEY = 'xac_ans_' + S.sessionId;
+let i = 0, answers = JSON.parse(sessionStorage.getItem(KEY) || '{}'), checked = {}, done = false;
+$('ttl').textContent = S.course.code + ' · ' + S.mode.toUpperCase();
+
+// Timer runs from the server's start time, so a refresh cannot reset it.
+const endAt = S.timeLimitSec ? new Date(S.startedAt).getTime() + S.timeLimitSec * 1000 : 0;
+function tick() {
+  if (!endAt) { $('tm').textContent = 'No timer'; return; }
+  const left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
+  $('tm').textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+  $('tm').classList.toggle('low', left <= 60);
+  if (left === 0 && !done) submit(true);
+}
+if (endAt) { tick(); setInterval(tick, 1000); } else tick();
+
+function pal() {
+  $('pal').innerHTML = Q.map((q, n) => `<button class="${answers[q.id] !== undefined ? 'ans' : ''} ${n === i ? 'cur' : ''}" data-n="${n}" aria-label="Question ${n + 1}">${n + 1}</button>`).join('');
+  $('pal').querySelectorAll('button').forEach(b => b.onclick = () => { i = +b.dataset.n; show(); });
+}
+async function show() {
+  const q = Q[i];
+  $('cnt').textContent = `Question ${i + 1} of ${Q.length}`;
+  $('prev').disabled = i === 0; $('next').textContent = i === Q.length - 1 ? 'Last' : 'Next'; $('next').disabled = i === Q.length - 1;
+  XR.rich($('q'), q.text);
+  $('imgs').innerHTML = (q.images || []).map(m => `<img src="${esc(XAC.safeUrl(m.url))}" alt="${esc(m.alt || 'Question diagram')}" loading="lazy">`).join('');
+  $('opts').innerHTML = q.options.map((o, n) => `<button class="opt ${answers[q.id] === n ? 'sel' : ''}" data-n="${n}"><b>${String.fromCharCode(65 + n)}</b><span></span></button>`).join('');
+  $('opts').querySelectorAll('.opt').forEach((b, n) => { XR.rich(b.querySelector('span'), q.options[n].text); b.onclick = () => pick(n); });
+  $('fb').innerHTML = '';
+  if (study && checked[q.id]) mark(q, checked[q.id]);
+  pal();
+}
+async function pick(n) {
+  const q = Q[i];
+  if (study) {
+    if (checked[q.id]) return;
+    try { const r = await XAC.api('/practice/check', { method: 'POST', body: { sessionId: S.sessionId, questionId: q.id, choice: n } }); answers[q.id] = n; checked[q.id] = { ...r, choice: n }; mark(q, checked[q.id]); }
+    catch (e) { $('err').textContent = e.message; }
+  } else { answers[q.id] = n; sessionStorage.setItem(KEY, JSON.stringify(answers)); show(); }
+  pal();
+}
+function mark(q, r) {
+  $('opts').querySelectorAll('.opt').forEach((b, n) => { b.disabled = true; b.classList.toggle('right', n === r.correctIndex); b.classList.toggle('wrong', n === r.choice && n !== r.correctIndex); });
+  $('fb').innerHTML = `<div class="expl"><b>${r.correct ? 'Correct' : 'Not quite. The answer is ' + String.fromCharCode(65 + r.correctIndex)}</b><div id="ex"></div><div id="nb" style="margin-top:10px"></div></div>`;
+  XAC.nox($('nb'), q, r.choice);
+  if (r.explanation) XR.rich($('ex'), r.explanation);
+}
+$('rep').onclick = async () => { if (await XAC.report('question', Q[i].id)) { $('rep').textContent = 'Reported'; setTimeout(() => $('rep').textContent = 'Report', 2500); } };
+$('prev').onclick = () => { i--; show(); }; $('next').onclick = () => { i++; show(); };
+
+async function submit(auto) {
+  if (done) return; done = true;
+  $('qbox').classList.add('hide'); $('err').className = 'msg'; $('err').textContent = auto ? 'Time is up. Submitting...' : 'Submitting...';
+  try {
+    const r = await XAC.api('/practice/submit', { method: 'POST', body: { sessionId: S.sessionId, answers } });
+    sessionStorage.setItem('xac_result', JSON.stringify(r)); sessionStorage.removeItem(KEY); sessionStorage.removeItem('xac_session');
+    location.href = 'result.html';
+  } catch (e) { done = false; $('qbox').classList.remove('hide'); $('err').className = 'msg err'; $('err').textContent = e.message + ' Your answers are saved, try Finish again.'; }
+}
+$('fin').onclick = () => {
+  const left = Q.filter(q => answers[q.id] === undefined).length;
+  $('dmsg').textContent = left ? `You have ${left} unanswered question${left > 1 ? 's' : ''}.` : 'You answered every question.';
+  $('dlg').showModal();
+};
+$('dno').onclick = () => $('dlg').close(); $('dyes').onclick = () => { $('dlg').close(); submit(false); };
+window.addEventListener('beforeunload', e => { if (!done && !study) { e.preventDefault(); e.returnValue = ''; } });
+
+$('qbox').classList.remove('hide'); show();
+if (S.available < S.requested) { $('err').className = 'msg'; $('err').textContent = `Only ${S.available} questions are available right now.`; }
+</script></body></html>

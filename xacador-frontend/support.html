@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Xacador | Support</title>
+<meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="stylesheet" href="assets/xacador.css"><style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style></head><body><div class="page">
+<div id="bar"></div><h1 style="font-size:1.3rem">Support</h1>
+<p class="hint">Course missing? Wrong information? Found a bug? Tell us. Only admins add courses and questions, so we will add it for you.</p>
+<div class="card"><label for="ty">What is this about?</label><select id="ty"><option value="missing-course">A course is missing</option><option value="wrong-info">Wrong course information</option><option value="bug">Something is broken</option><option value="other">Something else</option></select>
+<label for="sj">Subject</label><input id="sj" maxlength="120" placeholder="e.g. CSC 312 is not listed"><label for="ms">Details</label><textarea id="ms" maxlength="1000" style="min-height:100px" placeholder="Course code, title and your level help us most"></textarea>
+<button class="btn" id="go">Send</button><div class="msg" id="m"></div></div>
+<h3 style="margin-top:24px;font-size:.95rem">Your requests</h3><div id="list" class="list"></div></div>
+<script src="assets/app.js"></script><script>
+if(!XAC.guard())throw 0;const $=i=>document.getElementById(i),esc=XAC.esc;XAC.topbar($('bar'));
+const say=(t,k)=>{$('m').textContent=t||'';$('m').className='msg '+(k||'')};
+async function mine(){try{const{tickets}=await XAC.api('/support/mine');$('list').innerHTML=tickets.length?tickets.map(t=>`<div class="item"><b>${esc(t.subject)}</b><small>${t.status==='done'?'Answered':'Waiting for an admin'} · ${new Date(t.createdAt).toLocaleDateString()}</small>${t.reply?'<div class="expl" style="margin-top:8px">'+esc(t.reply)+'</div>':''}</div>`).join(''):'<div class="empty">Nothing yet.</div>'}catch(e){}}
+$('go').onclick=async()=>{$('go').disabled=true;say('');try{const r=await XAC.api('/support',{method:'POST',body:{type:$('ty').value,subject:$('sj').value,message:$('ms').value}});say(r.message,'ok');$('sj').value=$('ms').value='';mine()}catch(e){say(e.message,'err')}$('go').disabled=false};
+mine();
+</script></body></html>

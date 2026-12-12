@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | Course</title><meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="assets/xacador.css">
+<style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style>
+</head><body><div class="page">
+<div id="bar"></div>
+<p><a href="app.html">&larr; All courses</a></p>
+<h1 id="ct" style="font-size:1.35rem">Loading...</h1>
+<div class="row" id="meta"><span class="hint" id="rt"></span><span class="stars" id="stars" aria-label="Rate this course"></span><button class="ghost" id="rpc" type="button">Report course</button></div>
+<div id="err" class="msg err"></div>
+<div id="body" class="hide">
+  <div class="modes" role="group" aria-label="Mode"><button class="mode" data-m="study" aria-pressed="true">Study</button><button class="mode" data-m="test" aria-pressed="false">Test</button><button class="mode" data-m="exam" aria-pressed="false">Exam</button></div>
+  <p class="hint" id="mdesc"></p>
+
+  <div id="timed" class="card hide">
+    <div class="two"><div><label for="cnt">Questions</label><input id="cnt" inputmode="numeric" placeholder="e.g. 30" autocomplete="off"></div>
+    <div><label for="min">Time (minutes)</label><input id="min" inputmode="numeric" placeholder="e.g. 25" autocomplete="off"></div></div>
+    <div class="hint">Type any number you like. <span id="avail"></span></div>
+    <button class="btn" id="go">Start</button>
+  </div>
+
+  <div id="topics" style="margin-top:8px"></div>
+  <div class="msg" id="msg"></div>
+</div></div>
+<script src="assets/app.js"></script>
+<script>
+if (!XAC.guard()) throw 0;
+const $ = id => document.getElementById(id), esc = XAC.esc;
+XAC.topbar($('bar'));
+const key = new URLSearchParams(location.search).get('key');
+let course, mode = 'study';
+const DESC = { study: 'Pick a topic. No timer, and you see the answer after every question.', test: 'Mixed questions from the first topics of the course, weighted to the earliest. You set the count and time.', exam: 'Random questions from every topic, like the real thing. You set the count and time.' };
+
+function say(t, k) { $('msg').textContent = t || ''; $('msg').className = 'msg ' + (k || ''); }
+
+function paint() {
+  document.querySelectorAll('.mode').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === mode));
+  $('mdesc').textContent = DESC[mode];
+  $('timed').classList.toggle('hide', mode === 'study');
+  $('topics').classList.toggle('hide', mode !== 'study');
+}
+document.querySelectorAll('.mode').forEach(b => b.onclick = () => { mode = b.dataset.m; say(''); paint(); });
+
+async function begin(body, btn) {
+  if (btn) btn.disabled = true; say('Preparing your questions...');
+  try {
+    const r = await XAC.api('/practice/start', { method: 'POST', body: { courseKey: key, ...body } });
+    sessionStorage.setItem('xac_session', JSON.stringify(r));
+    location.href = 'practice.html';
+  } catch (e) { say(e.message, 'err'); if (btn) btn.disabled = false; }
+}
+$('go').onclick = () => {
+  if (!/^\s*\d+/.test($('cnt').value) || !/^\s*\d+/.test($('min').value)) return say('Type the number of questions and the minutes', 'err');
+  begin({ mode, count: $('cnt').value, minutes: $('min').value }, $('go'));
+};
+
+function stars(avg, n) {
+  $('stars').innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" class="${avg && i <= Math.round(avg) ? 'on' : ''}" aria-label="${i} stars">&#9733;</button>`).join('');
+  $('rt').textContent = n ? `${avg} (${n} rating${n > 1 ? 's' : ''})` : 'Not rated yet';
+  $('stars').querySelectorAll('button').forEach(b => b.onclick = async () => { try { await XAC.api('/rate', { method: 'POST', body: { courseKey: key, stars: b.dataset.s } }); $('rt').textContent = 'Thanks for rating'; } catch (e) { say(e.message, 'err'); } });
+}
+$('rpc').onclick = async () => { if (await XAC.report('course', key)) { $('rpc').textContent = 'Reported'; $('rpc').disabled = true; } };
+(async () => {
+  try {
+    ({ course } = await XAC.api('/catalog/course?courseKey=' + encodeURIComponent(key)));
+    stars(course.rating && course.rating.average, course.rating && course.rating.count);
+    $('ct').textContent = course.code + ' · ' + course.title;
+    const total = course.topics.reduce((s, t) => s + t.questionCount, 0);
+    $('avail').textContent = total + ' questions available.';
+    $('topics').innerHTML = course.topics.map(t => `<div class="topic"><div><span class="n">${t.order}</span>${esc(t.title)}<small>${t.questionCount} questions</small>
+      <div class="books">${t.textbooks.map(b => `<a href="${esc(XAC.safeUrl(b.url))}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a>`).join('')}</div></div>
+      <button class="btn" data-t="${esc(t.topicId)}" ${t.questionCount ? '' : 'disabled'}>Study</button></div>`).join('');
+    $('topics').querySelectorAll('button[data-t]').forEach(b => b.onclick = () => begin({ mode: 'study', topicId: b.dataset.t }, b));
+    $('body').classList.remove('hide'); paint();
+  } catch (e) { $('ct').textContent = 'Course'; $('err').textContent = e.message; }
+})();
+</script></body></html>

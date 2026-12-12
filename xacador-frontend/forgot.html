@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Xacador | Reset password</title>
+<meta name="theme-color" content="#0a1048"><link rel="stylesheet" href="assets/xacador.css"><style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style></head><body><main class="wrap">
+<div class="logo"><span id="lg"></span>XACADOR</div><div class="card"><h2 style="font-size:1.1rem">Reset password</h2>
+<label for="id">Username or email</label><input id="id" autocapitalize="none"><button class="btn" id="b1">Continue</button>
+<div id="s2" class="hide"><label id="ql">Security question</label><input id="a" autocomplete="off"><label for="p">New password</label><input id="p" type="password" minlength="8" autocomplete="new-password"><button class="btn" id="b2">Reset password</button></div>
+<div class="msg" id="m"></div><p class="hint"><a href="auth.html">Back to sign in</a></p></div></main>
+<script src="assets/app.js"></script><script>
+const $=i=>document.getElementById(i);$('lg').innerHTML=XAC.LOGO_SVG;const say=(t,k)=>{$('m').textContent=t;$('m').className='msg '+(k||'')};
+$('b1').onclick=async()=>{try{const r=await XAC.api('/auth/forgot/question',{method:'POST',body:{login:$('id').value.trim()}});$('ql').textContent=r.securityQuestion;$('s2').classList.remove('hide');$('b1').classList.add('hide');say('')}catch(e){say(e.message,'err')}};
+$('b2').onclick=async()=>{try{await XAC.api('/auth/forgot/reset',{method:'POST',body:{login:$('id').value.trim(),securityAnswer:$('a').value,newPassword:$('p').value}});say('Password changed. Redirecting...','ok');setTimeout(()=>location.href='auth.html',1200)}catch(e){say(e.message,'err')}};
+</script></body></html>

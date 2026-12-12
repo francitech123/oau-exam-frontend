@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Xacador | Tell us about you</title><meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+<link rel="stylesheet" href="assets/xacador.css"><style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style>
+</head><body><main class="wrap">
+<div class="logo"><span id="lg"></span>XACADOR</div>
+<div class="card">
+  <h2 style="font-size:1.1rem">A few details</h2><p class="hint">This shows your institution on the leaderboard and helps us improve courses.</p>
+  <form id="f" novalidate>
+    <label for="n">Full name</label><input id="n" autocomplete="name" required>
+    <label for="inst">Institution</label><select id="inst"></select>
+    <div id="io" class="hide"><label for="iot">Type your institution</label><input id="iot" autocomplete="off"></div>
+    <label for="lvl">Current level</label>
+    <select id="lvl"><optgroup label="University"><option>100</option><option>200</option><option>300</option><option>400</option><option>500</option><option>600</option></optgroup><optgroup label="Polytechnic"><option>ND1</option><option>ND2</option><option>HND1</option><option>HND2</option></optgroup><optgroup label="College of Education"><option>NCE1</option><option>NCE2</option><option>NCE3</option></optgroup></select>
+    <label for="fac">Faculty</label><select id="fac"></select>
+    <label for="dep">Department / course of study</label><select id="dep"></select>
+    <div id="do" class="hide"><label for="dot">Type your department</label><input id="dot" autocomplete="off"></div>
+    <div id="sq" class="hide"><label for="q">Security question</label><input id="q" placeholder="e.g. Name of my first school"><label for="a">Answer</label><input id="a" autocomplete="off"><div class="hint">Used to reset your password if you forget it.</div></div>
+    <button class="btn" id="go" type="submit">Continue</button><div class="msg" id="m"></div>
+  </form>
+</div></main>
+<script src="assets/app.js"></script>
+<script>
+if (!XAC.guard()) throw 0;
+const $ = id => document.getElementById(id), esc = XAC.esc;
+$('lg').innerHTML = XAC.LOGO_SVG;
+const say = (t, k) => { $('m').textContent = t || ''; $('m').className = 'msg ' + (k || ''); };
+$('inst').onchange = () => $('io').classList.toggle('hide', $('inst').value !== 'other');
+$('dep').onchange = () => $('do').classList.toggle('hide', $('dep').value !== '__other');
+(async () => {
+  try {
+    const [me, i, f, d] = await Promise.all([XAC.api('/auth/me'), XAC.api('/catalog/institutions'), XAC.api('/catalog/faculties'), XAC.api('/catalog/departments')]);
+    const u = me.user;
+    if (!u.needsOnboarding && !new URLSearchParams(location.search).get('edit')) return location.replace('app.html');
+    const grp = {}; i.institutions.forEach(x => (grp[x.type] = grp[x.type] || []).push(x));
+    const label = { university: 'Universities', polytechnic: 'Polytechnics', 'college-of-education': 'Colleges of Education' };
+    $('inst').innerHTML = '<option value="">Select your institution</option>' + Object.keys(grp).map(t => `<optgroup label="${label[t] || t}">` + grp[t].map(x => `<option value="${esc(x.institutionId)}">${esc(x.name)}</option>`).join('') + '</optgroup>').join('') + '<option value="other">Other (type it)</option>';
+    $('fac').innerHTML = '<option value="">Select your faculty</option>' + f.faculties.map(x => `<option>${esc(x)}</option>`).join('');
+    $('dep').innerHTML = '<option value="">Select your department</option>' + d.departments.map(x => `<option>${esc(x)}</option>`).join('') + '<option value="__other">Other (type it)</option>';
+    $('n').value = u.fullName || ''; if (u.universityId) { $('inst').value = u.universityId; $('inst').onchange(); $('iot').value = u.institutionOther || ''; }
+    if (u.level) $('lvl').value = u.level; if (u.faculty) $('fac').value = u.faculty;
+    if (u.department) { if ([...$('dep').options].some(o => o.value === u.department)) $('dep').value = u.department; else { $('dep').value = '__other'; $('do').classList.remove('hide'); $('dot').value = u.department; } }
+    if (u.authProvider !== 'google') $('sq').classList.remove('hide');
+    window._u = u;
+  } catch (e) { say(e.message, 'err'); }
+})();
+$('f').onsubmit = async e => {
+  e.preventDefault(); say('');
+  const inst = $('inst').value, dep = $('dep').value === '__other' ? $('dot').value.trim() : $('dep').value;
+  if ($('n').value.trim().length < 2) return say('Enter your full name', 'err');
+  if (!inst) return say('Choose your institution', 'err');
+  if (inst === 'other' && $('iot').value.trim().length < 3) return say('Type the name of your institution', 'err');
+  if (!$('fac').value) return say('Choose your faculty', 'err');
+  if (!dep) return say('Choose your department, or type it under Other', 'err');
+  const needQ = window._u && window._u.authProvider !== 'google' && !$('sq').classList.contains('hide') && !(window._u.needsOnboarding === false);
+  if (needQ && (!$('q').value.trim() || !$('a').value.trim())) return say('Add a security question and answer', 'err');
+  $('go').disabled = true;
+  try {
+    const r = await XAC.api('/auth/onboarding', { method: 'PUT', body: { fullName: $('n').value.trim(), universityId: inst, institutionOther: $('iot').value.trim(), level: $('lvl').value, faculty: $('fac').value, department: dep, securityQuestion: $('q').value.trim() || undefined, securityAnswer: $('a').value.trim() || undefined } });
+    XAC.setSession(XAC.token(), r.user); location.href = 'app.html';
+  } catch (err) { say(err.message, 'err'); $('go').disabled = false; }
+};
+</script></body></html>

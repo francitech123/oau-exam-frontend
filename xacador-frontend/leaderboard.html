@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Xacador | Leaderboard</title>
+<meta name="theme-color" content="#0a1048"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icons/favicon.svg"><link rel="stylesheet" href="assets/xacador.css"><style>@media(prefers-color-scheme:dark){.lg-n{fill:#f2f4ff}}</style></head><body><div class="page">
+<div id="bar"></div><h1 style="font-size:1.3rem">Leaderboard</h1>
+<div class="row"><div class="seg" id="sc"><button data-s="national" aria-pressed="true">Nigeria</button><button data-s="institution" aria-pressed="false">My institution</button></div></div>
+<p class="hint" id="mine"></p><div id="list"></div></div>
+<script src="assets/app.js"></script><script>
+if(!XAC.guard())throw 0;const $=i=>document.getElementById(i),esc=XAC.esc;XAC.topbar($('bar'));let s='national';
+async function load(){$('list').innerHTML='<div class="empty">Loading...</div>';
+ try{const r=await XAC.api('/leaderboard?scope='+s);
+  $('mine').textContent=r.myRank?`Your rank: #${r.myRank}`:'Answer at least 10 questions to join the leaderboard.';
+  $('list').innerHTML=r.leaderboard.length?r.leaderboard.map(x=>`<div class="lb ${x.you?'you':''}"><span class="r">${x.rank}</span><div><b>${esc(x.name)}${x.you?' (you)':''}</b><br><small>${esc(x.institution||'')}${x.streak?' · '+x.streak+' day streak':''}</small></div><div style="text-align:right"><b>${x.totalCorrect}</b><br><small>correct · ${Math.round(x.averageScore)}% avg</small></div></div>`).join(''):'<div class="empty">No one here yet. Be the first.</div>'}
+ catch(e){$('list').innerHTML=`<div class="empty">${esc(e.message)}</div>`}}
+$('sc').querySelectorAll('button').forEach(b=>b.onclick=()=>{s=b.dataset.s;$('sc').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});load();
+</script></body></html>
